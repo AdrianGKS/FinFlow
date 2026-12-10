@@ -1,22 +1,25 @@
-package br.com.api.entities;
+package br.com.api.domain.entities;
 
+import br.com.api.domain.entities.enums.TipoConta;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
 import java.math.BigDecimal;
-import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Getter
 @Setter
 @Entity
 @Table(name = "contas")
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@EqualsAndHashCode(of = "id")
 public class Conta {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -37,27 +40,16 @@ public class Conta {
     @Size(max = 20)
     @NotNull
     @Column(name = "tipo", nullable = false, length = 20)
-    private String tipo;
+    @Enumerated(EnumType.STRING)
+    private TipoConta tipo;
 
     @NotNull
     @ColumnDefault("0.00")
     @Column(name = "saldo_inicial", nullable = false, precision = 15, scale = 2)
     private BigDecimal saldoInicial;
 
+    @Builder.Default
     @NotNull
-    @ColumnDefault("true")
     @Column(name = "ativa", nullable = false)
-    private Boolean ativa;
-
-    @NotNull
-    @ColumnDefault("now()")
-    @Column(name = "criado_em", nullable = false)
-    private OffsetDateTime criadoEm;
-
-    @NotNull
-    @ColumnDefault("now()")
-    @Column(name = "atualizado_em", nullable = false)
-    private OffsetDateTime atualizadoEm;
-
-
+    private Boolean ativa = true;
 }

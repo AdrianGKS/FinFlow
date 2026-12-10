@@ -1,10 +1,10 @@
-package br.com.api.entities;
+package br.com.api.domain.entities;
 
+import br.com.api.domain.entities.enums.StatusFatura;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
@@ -19,6 +19,10 @@ import java.util.UUID;
 @Setter
 @Entity
 @Table(name = "faturas")
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@EqualsAndHashCode(of = "id")
 public class Fatura {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -49,25 +53,8 @@ public class Fatura {
 
     @Size(max = 15)
     @NotNull
-    @ColumnDefault("'ABERTA'")
+    @Builder.Default
     @Column(name = "status", nullable = false, length = 15)
-    private String status;
-
-    @NotNull
-    @ColumnDefault("now()")
-    @Column(name = "criado_em", nullable = false)
-    private OffsetDateTime criadoEm;
-
-    @NotNull
-    @ColumnDefault("now()")
-    @Column(name = "atualizado_em", nullable = false)
-    private OffsetDateTime atualizadoEm;
-
-    @OneToMany(mappedBy = "fatura")
-    private Set<Transacao> transacoes = new LinkedHashSet<>();
-
-    @OneToOne(mappedBy = "faturaPaga")
-    private Transacao transacao;
-
-
+    @Enumerated(EnumType.STRING)
+    private StatusFatura status = StatusFatura.ABERTA;
 }

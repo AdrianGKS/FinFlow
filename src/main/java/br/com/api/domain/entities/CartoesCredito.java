@@ -1,10 +1,9 @@
-package br.com.api.entities;
+package br.com.api.domain.entities;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
@@ -19,6 +18,10 @@ import java.util.UUID;
 @Setter
 @Entity
 @Table(name = "cartoes_credito")
+@AllArgsConstructor
+@NoArgsConstructor
+@Builder
+@EqualsAndHashCode(of = "id")
 public class CartoesCredito {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -49,22 +52,7 @@ public class CartoesCredito {
     private Short diaVencimento;
 
     @NotNull
-    @ColumnDefault("true")
+    @Builder.Default
     @Column(name = "ativo", nullable = false)
-    private Boolean ativo;
-
-    @NotNull
-    @ColumnDefault("now()")
-    @Column(name = "criado_em", nullable = false)
-    private OffsetDateTime criadoEm;
-
-    @NotNull
-    @ColumnDefault("now()")
-    @Column(name = "atualizado_em", nullable = false)
-    private OffsetDateTime atualizadoEm;
-
-    @OneToMany(mappedBy = "cartao")
-    private Set<Fatura> faturas = new LinkedHashSet<>();
-
-
+    private Boolean ativo = true;
 }
