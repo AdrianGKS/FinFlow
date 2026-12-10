@@ -1,0 +1,51 @@
+name: CI - Build & QA
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, Testes e QA
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # Necessário para análise de código novo e blame no SonarQube
+
+      - name: Configurar Java 27 (Temurin) + Cache Maven
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: maven
+
+      - name: Garantir permissão de execução do Maven Wrapper
+        run: chmod +x mvnw
+
+      - name: Conferir versões (Java & Maven)
+        run: ./mvnw --version
+
+      - name: Build, Testes e Cobertura (JaCoCo)
+        run: ./mvnw -B verify
+
+      - name: Análise SonarQube Cloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "SONAR_TOKEN não configurado; pulando análise do SonarQube Cloud."
+            exit 0
+          fi
+          ./mvnw -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.organization=adriangks \
+            -Dsonar.projectKey=AdrianGKS_FinFlow
