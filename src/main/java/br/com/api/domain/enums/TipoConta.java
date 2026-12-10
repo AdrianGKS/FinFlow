@@ -1,4 +1,4 @@
-package br.com.api.domain.entities.enums;
+package br.com.api.domain.enums;
 
 public enum TipoConta {
     CONTA_CORRENTE,
