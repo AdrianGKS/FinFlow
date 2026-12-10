@@ -1,10 +1,10 @@
-package br.com.api.entities;
+package br.com.api.domain.entities;
 
+import br.com.api.domain.entities.enums.TipoCategoria;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
@@ -18,6 +18,10 @@ import java.util.UUID;
 @Setter
 @Entity
 @Table(name = "categorias")
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@EqualsAndHashCode(of = "id")
 public class Categoria {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -38,7 +42,8 @@ public class Categoria {
     @Size(max = 15)
     @NotNull
     @Column(name = "tipo", nullable = false, length = 15)
-    private String tipo;
+    @Enumerated(EnumType.STRING)
+    private TipoCategoria tipo;
 
     @Size(max = 50)
     @Column(name = "icone", length = 50)
@@ -48,18 +53,8 @@ public class Categoria {
     @Column(name = "cor", length = 7)
     private String cor;
 
+    @Builder.Default
     @NotNull
-    @ColumnDefault("true")
     @Column(name = "ativa", nullable = false)
-    private Boolean ativa;
-
-    @NotNull
-    @ColumnDefault("now()")
-    @Column(name = "criado_em", nullable = false)
-    private OffsetDateTime criadoEm;
-
-    @OneToMany(mappedBy = "categoria")
-    private Set<Transacao> transacoes = new LinkedHashSet<>();
-
-
+    private Boolean ativa = true;
 }

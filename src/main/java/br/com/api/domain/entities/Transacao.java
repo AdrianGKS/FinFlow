@@ -1,10 +1,10 @@
-package br.com.api.entities;
+package br.com.api.domain.entities;
 
+import br.com.api.domain.entities.enums.TipoTransacao;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
@@ -18,6 +18,10 @@ import java.util.UUID;
 @Setter
 @Entity
 @Table(name = "transacoes")
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@EqualsAndHashCode(of = "id")
 public class Transacao {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -58,7 +62,8 @@ public class Transacao {
     @Size(max = 20)
     @NotNull
     @Column(name = "tipo", nullable = false, length = 20)
-    private String tipo;
+    @Enumerated(EnumType.STRING)
+    private TipoTransacao tipo;
 
     @Size(max = 255)
     @NotNull
@@ -77,10 +82,10 @@ public class Transacao {
     @Column(name = "data_efetivacao", nullable = false)
     private LocalDate dataEfetivacao;
 
+    @Builder.Default
     @NotNull
-    @ColumnDefault("false")
     @Column(name = "efetivada", nullable = false)
-    private Boolean efetivada;
+    private Boolean efetivada = false;
 
     @Column(name = "parcelamento_id")
     private UUID parcelamentoId;
@@ -90,16 +95,4 @@ public class Transacao {
 
     @Column(name = "total_parcelas")
     private Short totalParcelas;
-
-    @NotNull
-    @ColumnDefault("now()")
-    @Column(name = "criado_em", nullable = false)
-    private OffsetDateTime criadoEm;
-
-    @NotNull
-    @ColumnDefault("now()")
-    @Column(name = "atualizado_em", nullable = false)
-    private OffsetDateTime atualizadoEm;
-
-
 }

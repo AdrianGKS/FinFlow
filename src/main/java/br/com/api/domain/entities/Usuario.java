@@ -1,10 +1,9 @@
-package br.com.api.entities;
+package br.com.api.domain.entities;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 import org.hibernate.annotations.ColumnDefault;
 
 import java.time.OffsetDateTime;
@@ -16,6 +15,10 @@ import java.util.UUID;
 @Setter
 @Entity
 @Table(name = "usuarios")
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@EqualsAndHashCode(of = "id")
 public class Usuario {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -37,32 +40,9 @@ public class Usuario {
     @Column(name = "senha_hash", nullable = false)
     private String senhaHash;
 
+    @Builder.Default
     @NotNull
     @ColumnDefault("1")
     @Column(name = "dia_inicio_ciclo", nullable = false)
-    private Short diaInicioCiclo;
-
-    @NotNull
-    @ColumnDefault("now()")
-    @Column(name = "criado_em", nullable = false)
-    private OffsetDateTime criadoEm;
-
-    @NotNull
-    @ColumnDefault("now()")
-    @Column(name = "atualizado_em", nullable = false)
-    private OffsetDateTime atualizadoEm;
-
-    @OneToMany(mappedBy = "usuario")
-    private Set<CartoesCredito> cartoesCreditos = new LinkedHashSet<>();
-
-    @OneToMany(mappedBy = "usuario")
-    private Set<Categoria> categorias = new LinkedHashSet<>();
-
-    @OneToMany(mappedBy = "usuario")
-    private Set<Conta> contas = new LinkedHashSet<>();
-
-    @OneToMany(mappedBy = "usuario")
-    private Set<Transacao> transacoes = new LinkedHashSet<>();
-
-
+    private Short diaInicioCiclo = 1;
 }
