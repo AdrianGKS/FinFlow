@@ -30,7 +30,7 @@ CREATE TABLE contas (
 
                         CONSTRAINT fk_contas_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE,
                         CONSTRAINT uq_contas_usuario_nome UNIQUE (usuario_id, nome),
-                        CONSTRAINT chk_contas_tipo CHECK (tipo IN ('CORRENTE', 'DINHEIRO', 'INVESTIMENTO', 'BENEFICIO'))
+                        CONSTRAINT chk_contas_tipo CHECK (tipo IN ('CONTA_CORRENTE', 'DINHEIRO', 'INVESTIMENTO', 'BENEFICIO'))
 );
 
 -- 3. CARTOES DE CREDITO

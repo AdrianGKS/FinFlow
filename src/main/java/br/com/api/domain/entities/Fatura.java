@@ -4,10 +4,14 @@ import br.com.api.domain.enums.StatusFatura;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Getter
@@ -48,7 +52,16 @@ public class Fatura {
 
     @NotNull
     @Builder.Default
+    @ColumnDefault("'ABERTA'")
     @Column(name = "status", nullable = false)
     @Enumerated(EnumType.STRING)
     private StatusFatura status = StatusFatura.ABERTA;
+
+    @CreationTimestamp
+    @Column(name = "criado_em", nullable = false, updatable = false)
+    private OffsetDateTime criadoEm;
+
+    @UpdateTimestamp
+    @Column(name = "atualizado_em", nullable = false)
+    private OffsetDateTime atualizadoEm;
 }
