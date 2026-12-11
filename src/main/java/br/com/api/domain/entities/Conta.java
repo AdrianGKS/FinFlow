@@ -6,10 +6,13 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.*;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Getter
@@ -42,13 +45,23 @@ public class Conta {
     @Enumerated(EnumType.STRING)
     private TipoConta tipo;
 
+    @Builder.Default
     @NotNull
     @ColumnDefault("0.00")
     @Column(name = "saldo_inicial", nullable = false, precision = 15, scale = 2)
-    private BigDecimal saldoInicial;
+    private BigDecimal saldoInicial = BigDecimal.ZERO;
 
     @Builder.Default
     @NotNull
+    @ColumnDefault("true")
     @Column(name = "ativa", nullable = false)
     private Boolean ativa = true;
+
+    @CreationTimestamp
+    @Column(name = "criado_em", nullable = false, updatable = false)
+    private OffsetDateTime criadoEm;
+
+    @UpdateTimestamp
+    @Column(name = "atualizado_em", nullable = false)
+    private OffsetDateTime atualizadoEm;
 }
