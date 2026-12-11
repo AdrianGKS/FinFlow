@@ -35,9 +35,8 @@ public class Categoria {
     @Column(name = "nome", nullable = false, length = 80)
     private String nome;
 
-    @Size(max = 15)
     @NotNull
-    @Column(name = "tipo", nullable = false, length = 15)
+    @Column(name = "tipo", nullable = false)
     @Enumerated(EnumType.STRING)
     private TipoCategoria tipo;
 
