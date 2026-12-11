@@ -37,9 +37,8 @@ public class Conta {
     @Column(name = "nome", nullable = false, length = 100)
     private String nome;
 
-    @Size(max = 20)
     @NotNull
-    @Column(name = "tipo", nullable = false, length = 20)
+    @Column(name = "tipo", nullable = false)
     @Enumerated(EnumType.STRING)
     private TipoConta tipo;
 

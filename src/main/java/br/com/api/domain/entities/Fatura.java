@@ -3,7 +3,6 @@ package br.com.api.domain.entities;
 import br.com.api.domain.enums.StatusFatura;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import lombok.*;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
@@ -47,10 +46,9 @@ public class Fatura {
     @Column(name = "data_vencimento", nullable = false)
     private LocalDate dataVencimento;
 
-    @Size(max = 15)
     @NotNull
     @Builder.Default
-    @Column(name = "status", nullable = false, length = 15)
+    @Column(name = "status", nullable = false)
     @Enumerated(EnumType.STRING)
     private StatusFatura status = StatusFatura.ABERTA;
 }

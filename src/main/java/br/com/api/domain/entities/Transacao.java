@@ -57,9 +57,8 @@ public class Transacao {
     @JoinColumn(name = "categoria_id")
     private Categoria categoria;
 
-    @Size(max = 20)
     @NotNull
-    @Column(name = "tipo", nullable = false, length = 20)
+    @Column(name = "tipo", nullable = false)
     @Enumerated(EnumType.STRING)
     private TipoTransacao tipo;
 
