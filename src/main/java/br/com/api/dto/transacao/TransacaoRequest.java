@@ -16,6 +16,7 @@ import java.util.UUID;
 
 public record TransacaoRequest(
         UUID contaId,
+        UUID contaDestinoId,
         UUID cartaoId,
         UUID categoriaId,
 
@@ -40,8 +41,26 @@ public record TransacaoRequest(
 
         Boolean efetivada
 ) {
-    @AssertTrue(message = "Informe exatamente um destino: contaId ou cartaoId")
+    // Mantido para compatibilidade com chamadas Java existentes que não usam contaDestinoId.
+    public TransacaoRequest(
+            UUID contaId,
+            UUID cartaoId,
+            UUID categoriaId,
+            TipoTransacao tipo,
+            String descricao,
+            BigDecimal valor,
+            LocalDate dataTransacao,
+            Short numeroParcelas,
+            Boolean efetivada
+    ) {
+        this(contaId, null, cartaoId, categoriaId, tipo, descricao, valor, dataTransacao, numeroParcelas, efetivada);
+    }
+
+    @AssertTrue(message = "Informe exatamente um destino válido")
     public boolean isDestinoExclusivo() {
-        return (contaId == null) != (cartaoId == null);
+        if (tipo == TipoTransacao.TRANSFERENCIA) {
+            return contaId == null || contaDestinoId == null || cartaoId != null;
+        }
+        return contaDestinoId != null || (contaId == null) == (cartaoId == null);
     }
 }

@@ -30,7 +30,7 @@ public class TransacaoController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Cria receita ou despesa em conta ou cartão, com suporte a parcelamento")
+    @Operation(summary = "Cria receita, despesa ou transferência entre contas, com suporte a parcelamento")
     public List<TransacaoResponse> criar(
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody TransacaoRequest request

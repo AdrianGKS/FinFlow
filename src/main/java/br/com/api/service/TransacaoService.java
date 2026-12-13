@@ -55,7 +55,11 @@ public class TransacaoService {
 
     @Transactional
     public List<TransacaoResponse> criar(UUID usuarioId, TransacaoRequest request) {
-        if (!request.isDestinoExclusivo()) {
+        if (request.tipo() == TipoTransacao.TRANSFERENCIA) {
+            return criarTransferencia(usuarioId, request);
+        }
+
+        if (request.isDestinoExclusivo()) {
             throw new RegraDeNegocioException("Informe exatamente um destino: contaId ou cartaoId.");
         }
         if (request.tipo() != TipoTransacao.RECEITA && request.tipo() != TipoTransacao.DESPESA) {
@@ -106,6 +110,44 @@ public class TransacaoService {
         return transacaoRepository.saveAll(transacoes).stream()
                 .map(TransacaoResponse::from)
                 .toList();
+    }
+
+    private List<TransacaoResponse> criarTransferencia(UUID usuarioId, TransacaoRequest request) {
+        if (request.isDestinoExclusivo()) {
+            throw new RegraDeNegocioException("Transferência exige conta de origem e conta de destino.");
+        }
+        if (request.contaId().equals(request.contaDestinoId())) {
+            throw new RegraDeNegocioException("A conta de origem e a conta de destino devem ser diferentes.");
+        }
+        if (request.cartaoId() != null || request.categoriaId() != null) {
+            throw new RegraDeNegocioException("Transferência não pode ter cartão ou categoria.");
+        }
+        if (request.numeroParcelas() != null && request.numeroParcelas() != 1) {
+            throw new RegraDeNegocioException("Transferência não pode ser parcelada.");
+        }
+
+        Usuario usuario = usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado."));
+        Conta contaOrigem = contaRepository
+                .findByIdAndUsuario_IdAndAtivaTrue(request.contaId(), usuarioId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Conta de origem não encontrada."));
+        Conta contaDestino = contaRepository
+                .findByIdAndUsuario_IdAndAtivaTrue(request.contaDestinoId(), usuarioId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Conta de destino não encontrada."));
+
+        Transacao transferencia = Transacao.builder()
+                .usuario(usuario)
+                .conta(contaOrigem)
+                .contaDestino(contaDestino)
+                .tipo(TipoTransacao.TRANSFERENCIA)
+                .descricao(request.descricao().trim())
+                .valor(request.valor())
+                .dataTransacao(request.dataTransacao())
+                .dataEfetivacao(request.dataTransacao())
+                .efetivada(request.efetivada() != null && request.efetivada())
+                .build();
+
+        return List.of(TransacaoResponse.from(transacaoRepository.save(transferencia)));
     }
 
     private Categoria buscarCategoria(UUID usuarioId, TransacaoRequest request) {
