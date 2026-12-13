@@ -59,7 +59,7 @@ public class TransacaoService {
             return criarTransferencia(usuarioId, request);
         }
 
-        if (request.isDestinoExclusivo()) {
+        if (!request.isDestinoExclusivo()) {
             throw new RegraDeNegocioException("Informe exatamente um destino: contaId ou cartaoId.");
         }
         if (request.tipo() != TipoTransacao.RECEITA && request.tipo() != TipoTransacao.DESPESA) {
@@ -113,7 +113,7 @@ public class TransacaoService {
     }
 
     private List<TransacaoResponse> criarTransferencia(UUID usuarioId, TransacaoRequest request) {
-        if (request.isDestinoExclusivo()) {
+        if (!request.isDestinoExclusivo()) {
             throw new RegraDeNegocioException("Transferência exige conta de origem e conta de destino.");
         }
         if (request.contaId().equals(request.contaDestinoId())) {

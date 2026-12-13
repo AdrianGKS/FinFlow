@@ -59,8 +59,8 @@ public record TransacaoRequest(
     @AssertTrue(message = "Informe exatamente um destino válido")
     public boolean isDestinoExclusivo() {
         if (tipo == TipoTransacao.TRANSFERENCIA) {
-            return contaId == null || contaDestinoId == null || cartaoId != null;
+            return contaId != null && contaDestinoId != null && cartaoId == null;
         }
-        return contaDestinoId != null || (contaId == null) == (cartaoId == null);
+        return contaDestinoId == null && (contaId == null) != (cartaoId == null);
     }
 }
