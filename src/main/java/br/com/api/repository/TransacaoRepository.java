@@ -4,9 +4,12 @@ import br.com.api.domain.entities.Transacao;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface TransacaoRepository extends JpaRepository<Transacao, UUID> {
 
     List<Transacao> findByFatura_IdOrderByDataTransacaoAscIdAsc(UUID faturaId);
+
+    Optional<Transacao> findByFaturaPaga_Id(UUID faturaId);
 }

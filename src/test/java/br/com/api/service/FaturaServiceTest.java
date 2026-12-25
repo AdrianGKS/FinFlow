@@ -1,9 +1,14 @@
 package br.com.api.service;
 
 import br.com.api.domain.entities.CartoesCredito;
+import br.com.api.domain.entities.Conta;
 import br.com.api.domain.entities.Fatura;
 import br.com.api.domain.entities.Transacao;
 import br.com.api.domain.entities.Usuario;
+import br.com.api.domain.enums.StatusFatura;
+import br.com.api.domain.enums.TipoTransacao;
+import br.com.api.exception.ConflitoException;
+import br.com.api.repository.ContaRepository;
 import br.com.api.repository.FaturaRepository;
 import br.com.api.repository.TransacaoRepository;
 import org.junit.jupiter.api.Test;
@@ -19,6 +24,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -30,6 +36,9 @@ class FaturaServiceTest {
 
     @Mock
     private TransacaoRepository transacaoRepository;
+
+    @Mock
+    private ContaRepository contaRepository;
 
     @InjectMocks
     private FaturaService faturaService;
@@ -122,6 +131,81 @@ class FaturaServiceTest {
         assertThat(resposta.itens().getFirst().descricao()).isEqualTo("Compra");
         verify(faturaRepository).findByCartao_IdAndCartao_Usuario_IdAndAnoReferenciaAndMesReferencia(
                 cartaoId, usuarioId, (short) 2026, (short) 3);
+    }
+
+    @Test
+    void devePagarFaturaDebitandoContaSemVincularPagamentoComoItemDaFatura() {
+        UUID usuarioId = UUID.randomUUID();
+        UUID faturaId = UUID.randomUUID();
+        UUID contaId = UUID.randomUUID();
+        Fatura fatura = fatura(usuarioId, faturaId);
+        Conta conta = Conta.builder().id(contaId).build();
+        Transacao despesa = Transacao.builder().valor(new BigDecimal("125.50")).build();
+        when(faturaRepository.findByIdAndCartao_Usuario_Id(faturaId, usuarioId)).thenReturn(Optional.of(fatura));
+        when(transacaoRepository.findByFaturaPaga_Id(faturaId)).thenReturn(Optional.empty());
+        when(contaRepository.findByIdAndUsuario_IdAndAtivaTrue(contaId, usuarioId)).thenReturn(Optional.of(conta));
+        when(transacaoRepository.findByFatura_IdOrderByDataTransacaoAscIdAsc(faturaId))
+                .thenReturn(List.of(despesa));
+
+        faturaService.pagar(usuarioId, faturaId, contaId);
+
+        var pagamentoCaptor = org.mockito.ArgumentCaptor.forClass(Transacao.class);
+        verify(transacaoRepository).save(pagamentoCaptor.capture());
+        Transacao pagamento = pagamentoCaptor.getValue();
+        assertThat(pagamento.getTipo()).isEqualTo(TipoTransacao.PAGAMENTO_FATURA);
+        assertThat(pagamento.getConta()).isSameAs(conta);
+        assertThat(pagamento.getFaturaPaga()).isSameAs(fatura);
+        assertThat(pagamento.getFatura()).isNull();
+        assertThat(pagamento.getValor()).isEqualByComparingTo("125.50");
+        assertThat(pagamento.getEfetivada()).isTrue();
+        assertThat(fatura.getStatus()).isEqualTo(StatusFatura.PAGA);
+    }
+
+    @Test
+    void deveImpedirPagamentoDuplicado() {
+        UUID usuarioId = UUID.randomUUID();
+        UUID faturaId = UUID.randomUUID();
+        Fatura fatura = fatura(usuarioId, faturaId);
+        fatura.setStatus(StatusFatura.PAGA);
+        when(faturaRepository.findByIdAndCartao_Usuario_Id(faturaId, usuarioId)).thenReturn(Optional.of(fatura));
+
+        assertThatThrownBy(() -> faturaService.pagar(usuarioId, faturaId, UUID.randomUUID()))
+                .isInstanceOf(ConflitoException.class);
+
+        verify(transacaoRepository, never()).save(any(Transacao.class));
+    }
+
+    @Test
+    void deveEstornarPagamentoRemovendoDebitoEReabrindoFatura() {
+        UUID usuarioId = UUID.randomUUID();
+        UUID faturaId = UUID.randomUUID();
+        Fatura fatura = fatura(usuarioId, faturaId);
+        fatura.setStatus(StatusFatura.PAGA);
+        Transacao pagamento = Transacao.builder()
+                .id(UUID.randomUUID())
+                .tipo(TipoTransacao.PAGAMENTO_FATURA)
+                .faturaPaga(fatura)
+                .build();
+        when(faturaRepository.findByIdAndCartao_Usuario_Id(faturaId, usuarioId)).thenReturn(Optional.of(fatura));
+        when(transacaoRepository.findByFaturaPaga_Id(faturaId)).thenReturn(Optional.of(pagamento));
+
+        faturaService.estornarPagamento(usuarioId, faturaId);
+
+        verify(transacaoRepository).delete(pagamento);
+        assertThat(fatura.getStatus()).isEqualTo(StatusFatura.ABERTA);
+    }
+
+    private Fatura fatura(UUID usuarioId, UUID faturaId) {
+        return Fatura.builder()
+                .id(faturaId)
+                .cartao(CartoesCredito.builder()
+                        .id(UUID.randomUUID())
+                        .usuario(Usuario.builder().id(usuarioId).build())
+                        .build())
+                .mesReferencia((short) 3)
+                .anoReferencia((short) 2026)
+                .status(StatusFatura.FECHADA)
+                .build();
     }
 
     private CartoesCredito cartao(Short fechamento, Short vencimento) {
