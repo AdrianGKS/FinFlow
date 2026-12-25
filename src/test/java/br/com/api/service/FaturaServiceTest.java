@@ -59,6 +59,21 @@ class FaturaServiceTest {
     }
 
     @Test
+    void deveAvancarCompetenciaQuandoTransacaoOcorreAposODiaDeFechamento() {
+        CartoesCredito cartao = cartao((short) 10, (short) 20);
+        when(faturaRepository.findByCartao_IdAndAnoReferenciaAndMesReferencia(
+                cartao.getId(), (short) 2026, (short) 4)).thenReturn(Optional.empty());
+        when(faturaRepository.save(any(Fatura.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Fatura fatura = faturaService.buscarOuCriarFatura(cartao, LocalDate.of(2026, 3, 11));
+
+        assertThat(fatura.getMesReferencia()).isEqualTo((short) 4);
+        assertThat(fatura.getAnoReferencia()).isEqualTo((short) 2026);
+        assertThat(fatura.getDataFechamento()).isEqualTo(LocalDate.of(2026, 4, 10));
+        assertThat(fatura.getDataVencimento()).isEqualTo(LocalDate.of(2026, 5, 20));
+    }
+
+    @Test
     void deveAvancarCompetenciaETratarViradaDeAno() {
         CartoesCredito cartao = cartao((short) 10, (short) 31);
         when(faturaRepository.findByCartao_IdAndAnoReferenciaAndMesReferencia(
@@ -85,6 +100,21 @@ class FaturaServiceTest {
         assertThat(fatura.getMesReferencia()).isEqualTo((short) 2);
         assertThat(fatura.getDataFechamento()).isEqualTo(LocalDate.of(2025, 2, 28));
         assertThat(fatura.getDataVencimento()).isEqualTo(LocalDate.of(2025, 3, 31));
+    }
+
+    @Test
+    void deveAjustarFechamentoDeDiaTrintaEUmEmFevereiroBissexto() {
+        CartoesCredito cartao = cartao((short) 31, (short) 31);
+        when(faturaRepository.findByCartao_IdAndAnoReferenciaAndMesReferencia(
+                cartao.getId(), (short) 2024, (short) 2)).thenReturn(Optional.empty());
+        when(faturaRepository.save(any(Fatura.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Fatura fatura = faturaService.buscarOuCriarFatura(cartao, LocalDate.of(2024, 2, 29));
+
+        assertThat(fatura.getMesReferencia()).isEqualTo((short) 2);
+        assertThat(fatura.getAnoReferencia()).isEqualTo((short) 2024);
+        assertThat(fatura.getDataFechamento()).isEqualTo(LocalDate.of(2024, 2, 29));
+        assertThat(fatura.getDataVencimento()).isEqualTo(LocalDate.of(2024, 3, 31));
     }
 
     @Test
@@ -172,6 +202,27 @@ class FaturaServiceTest {
         assertThatThrownBy(() -> faturaService.pagar(usuarioId, faturaId, UUID.randomUUID()))
                 .isInstanceOf(ConflitoException.class);
 
+        verify(transacaoRepository, never()).save(any(Transacao.class));
+    }
+
+    @Test
+    void deveImpedirPagamentoDuplicadoQuandoRegistroJaExiste() {
+        UUID usuarioId = UUID.randomUUID();
+        UUID faturaId = UUID.randomUUID();
+        Fatura fatura = fatura(usuarioId, faturaId);
+        Transacao pagamento = Transacao.builder()
+                .id(UUID.randomUUID())
+                .tipo(TipoTransacao.PAGAMENTO_FATURA)
+                .faturaPaga(fatura)
+                .build();
+        when(faturaRepository.findByIdAndCartao_Usuario_Id(faturaId, usuarioId))
+                .thenReturn(Optional.of(fatura));
+        when(transacaoRepository.findByFaturaPaga_Id(faturaId)).thenReturn(Optional.of(pagamento));
+
+        assertThatThrownBy(() -> faturaService.pagar(usuarioId, faturaId, UUID.randomUUID()))
+                .isInstanceOf(ConflitoException.class);
+
+        verify(contaRepository, never()).findByIdAndUsuario_IdAndAtivaTrue(any(), any());
         verify(transacaoRepository, never()).save(any(Transacao.class));
     }
 
