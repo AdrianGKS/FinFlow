@@ -176,6 +176,36 @@ class FaturaServiceTest {
     }
 
     @Test
+    void deveImpedirAlteracaoDeItensDeFaturaPaga() {
+        UUID usuarioId = UUID.randomUUID();
+        UUID faturaId = UUID.randomUUID();
+        Fatura fatura = fatura(usuarioId, faturaId);
+        fatura.setStatus(StatusFatura.PAGA);
+        when(faturaRepository.findByIdAndCartao_Usuario_Id(faturaId, usuarioId))
+                .thenReturn(Optional.of(fatura));
+
+        assertThatThrownBy(() -> faturaService.validarFaturaNaoPagaParaAlteracao(usuarioId, faturaId))
+                .isInstanceOf(ConflitoException.class)
+                .hasMessageContaining("Estorne");
+
+        verify(transacaoRepository, never()).findByFaturaPaga_Id(faturaId);
+    }
+
+    @Test
+    void devePermitirAlteracaoDeItensDeFaturaNaoPaga() {
+        UUID usuarioId = UUID.randomUUID();
+        UUID faturaId = UUID.randomUUID();
+        Fatura fatura = fatura(usuarioId, faturaId);
+        when(faturaRepository.findByIdAndCartao_Usuario_Id(faturaId, usuarioId))
+                .thenReturn(Optional.of(fatura));
+        when(transacaoRepository.findByFaturaPaga_Id(faturaId)).thenReturn(Optional.empty());
+
+        faturaService.validarFaturaNaoPagaParaAlteracao(usuarioId, faturaId);
+
+        verify(faturaRepository).findByIdAndCartao_Usuario_Id(faturaId, usuarioId);
+    }
+
+    @Test
     void deveEstornarPagamentoRemovendoDebitoEReabrindoFatura() {
         UUID usuarioId = UUID.randomUUID();
         UUID faturaId = UUID.randomUUID();

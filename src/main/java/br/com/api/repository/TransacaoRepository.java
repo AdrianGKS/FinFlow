@@ -12,4 +12,11 @@ public interface TransacaoRepository extends JpaRepository<Transacao, UUID> {
     List<Transacao> findByFatura_IdOrderByDataTransacaoAscIdAsc(UUID faturaId);
 
     Optional<Transacao> findByFaturaPaga_Id(UUID faturaId);
+
+    Optional<Transacao> findByIdAndUsuario_Id(UUID id, UUID usuarioId);
+
+    List<Transacao> findByParcelamentoIdAndUsuario_IdAndNumeroParcelaGreaterThanEqualOrderByNumeroParcelaAsc(
+            UUID parcelamentoId, UUID usuarioId, Short numeroParcela);
+
+    List<Transacao> findByParcelamentoIdAndUsuario_Id(UUID parcelamentoId, UUID usuarioId);
 }

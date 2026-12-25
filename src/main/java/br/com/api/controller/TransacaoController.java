@@ -1,5 +1,6 @@
 package br.com.api.controller;
 
+import br.com.api.domain.enums.EscopoExclusaoTransacao;
 import br.com.api.dto.transacao.TransacaoRequest;
 import br.com.api.dto.transacao.TransacaoResponse;
 import br.com.api.security.JwtService;
@@ -37,5 +38,25 @@ public class TransacaoController {
     ) {
         UUID usuarioId = jwtService.extractUserId(jwt);
         return transacaoService.criar(usuarioId, request);
+    }
+
+    @PatchMapping("/{id}/efetivar")
+    @Operation(summary = "Alterna o status de efetivação de uma transação prevista")
+    public TransacaoResponse alternarEfetivada(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID id
+    ) {
+        return transacaoService.alternarEfetivada(jwtService.extractUserId(jwt), id);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Exclui uma transação parcelada conforme o escopo informado")
+    public void excluir(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID id,
+            @RequestParam EscopoExclusaoTransacao escopo
+    ) {
+        transacaoService.excluir(jwtService.extractUserId(jwt), id, escopo);
     }
 }
