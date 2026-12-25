@@ -119,6 +119,15 @@ public class FaturaService {
         fatura.setStatus(StatusFatura.ABERTA);
     }
 
+    @Transactional
+    public void validarFaturaNaoPagaParaAlteracao(UUID usuarioId, UUID faturaId) {
+        Fatura fatura = buscarFaturaBloqueada(usuarioId, faturaId);
+        if (fatura.getStatus() == StatusFatura.PAGA
+                || transacaoRepository.findByFaturaPaga_Id(faturaId).isPresent()) {
+            throw new ConflitoException("Estorne o pagamento da fatura antes de alterar ou excluir seus lançamentos.");
+        }
+    }
+
     private Fatura buscarFaturaBloqueada(UUID usuarioId, UUID faturaId) {
         return faturaRepository.findByIdAndCartao_Usuario_Id(faturaId, usuarioId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Fatura não encontrada."));

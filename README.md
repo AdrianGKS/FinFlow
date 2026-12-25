@@ -17,6 +17,37 @@ O projeto resolve dores reais da gestão financeira no dia a dia — como cartõ
 
 ---
 
+## Criar Transações
+
+O `POST /api/transacoes` usa um corpo comum para receitas, despesas e transferências. As referências da movimentação ficam agrupadas em `origem` e `destino`; o parcelamento, quando existir, fica em `parcelamento`.
+
+Para uma despesa lançada no cartão e parcelada:
+
+```json
+{
+  "tipo": "DESPESA",
+  "descricao": "Compra",
+  "valor": 120.00,
+  "dataTransacao": "2026-04-01",
+  "origem": {
+    "tipo": "CARTAO",
+    "id": "<cartaoId>"
+  },
+  "categoriaId": "<categoriaId>",
+  "parcelamento": {
+    "numeroParcelas": 3
+  },
+  "efetivada": false
+}
+```
+
+- **Despesa:** exige `origem` do tipo `CONTA` ou `CARTAO`; não usa `destino`.
+- **Receita:** exige `destino.contaId`; não usa `origem`.
+- **Transferência:** exige `origem` do tipo `CONTA` e `destino.contaId`; não aceita categoria nem parcelamento acima de uma parcela.
+- `parcelamento` é opcional; quando omitido, a transação é criada à vista.
+
+---
+
 ## Stack Tecnológica
 
 | Camada | Tecnologia |

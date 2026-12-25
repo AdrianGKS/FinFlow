@@ -1,6 +1,7 @@
 package br.com.api.dto.transacao;
 
 import br.com.api.domain.enums.TipoTransacao;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -15,11 +16,6 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 public record TransacaoRequest(
-        UUID contaId,
-        UUID contaDestinoId,
-        UUID cartaoId,
-        UUID categoriaId,
-
         @NotNull(message = "Tipo é obrigatório")
         TipoTransacao tipo,
 
@@ -35,32 +31,56 @@ public record TransacaoRequest(
         @NotNull(message = "Data da transação é obrigatória")
         LocalDate dataTransacao,
 
-        @Min(value = 1, message = "Número de parcelas deve ser no mínimo 1")
-        @Max(value = Short.MAX_VALUE, message = "Número de parcelas excede o limite permitido")
-        Short numeroParcelas,
+        @Valid
+        Origem origem,
+
+        @Valid
+        Destino destino,
+
+        UUID categoriaId,
+
+        @Valid
+        Parcelamento parcelamento,
 
         Boolean efetivada
 ) {
-    // Mantido para compatibilidade com chamadas Java existentes que não usam contaDestinoId.
-    public TransacaoRequest(
-            UUID contaId,
-            UUID cartaoId,
-            UUID categoriaId,
-            TipoTransacao tipo,
-            String descricao,
-            BigDecimal valor,
-            LocalDate dataTransacao,
-            Short numeroParcelas,
-            Boolean efetivada
-    ) {
-        this(contaId, null, cartaoId, categoriaId, tipo, descricao, valor, dataTransacao, numeroParcelas, efetivada);
+    @AssertTrue(message = "Origem e destino devem corresponder ao tipo da transação")
+    public boolean isCombinacaoOrigemDestinoValida() {
+        if (tipo == null) {
+            return true;
+        }
+        boolean origemValida = origem != null && origem.tipo() != null && origem.id() != null;
+        boolean destinoValido = destino != null && destino.contaId() != null;
+        return switch (tipo) {
+            case RECEITA -> origem == null && destinoValido;
+            case DESPESA -> origemValida && destino == null;
+            case TRANSFERENCIA -> origemValida
+                    && origem.tipo() == Origem.Tipo.CONTA
+                    && destinoValido;
+            case PAGAMENTO_FATURA -> false;
+        };
     }
 
-    @AssertTrue(message = "Informe exatamente um destino válido")
-    public boolean isDestinoExclusivo() {
-        if (tipo == TipoTransacao.TRANSFERENCIA) {
-            return contaId != null && contaDestinoId != null && cartaoId == null;
+    public record Origem(
+            @NotNull Tipo tipo,
+            @NotNull UUID id
+    ) {
+        public enum Tipo {
+            CONTA,
+            CARTAO
         }
-        return contaDestinoId == null && (contaId == null) != (cartaoId == null);
+    }
+
+    public record Destino(
+            @NotNull UUID contaId
+    ) {
+    }
+
+    public record Parcelamento(
+            @NotNull
+            @Min(value = 1, message = "Número de parcelas deve ser no mínimo 1")
+            @Max(value = Short.MAX_VALUE, message = "Número de parcelas excede o limite permitido")
+            Short numeroParcelas
+    ) {
     }
 }

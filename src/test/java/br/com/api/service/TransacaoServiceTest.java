@@ -6,9 +6,11 @@ import br.com.api.domain.entities.Conta;
 import br.com.api.domain.entities.Fatura;
 import br.com.api.domain.entities.Transacao;
 import br.com.api.domain.entities.Usuario;
+import br.com.api.domain.enums.EscopoExclusaoTransacao;
 import br.com.api.domain.enums.TipoCategoria;
 import br.com.api.domain.enums.TipoTransacao;
 import br.com.api.dto.transacao.TransacaoRequest;
+import br.com.api.exception.ConflitoException;
 import br.com.api.exception.RegraDeNegocioException;
 import br.com.api.repository.CartoesCreditoRepository;
 import br.com.api.repository.CategoriaRepository;
@@ -23,6 +25,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -87,6 +91,21 @@ class TransacaoServiceTest {
     }
 
     @Test
+    void deveVincularReceitaAContaDoDestino() {
+        configurarConta();
+        when(transacaoRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        TransacaoRequest request = new TransacaoRequest(
+                TipoTransacao.RECEITA, "Salário", new BigDecimal("2500.00"), LocalDate.of(2026, 1, 5),
+                null, new TransacaoRequest.Destino(contaId), null, null, true);
+
+        var resposta = transacaoService.criar(usuarioId, request);
+
+        assertThat(resposta).hasSize(1);
+        assertThat(resposta.getFirst().contaId()).isEqualTo(contaId);
+        assertThat(resposta.getFirst().tipo()).isEqualTo(TipoTransacao.RECEITA);
+    }
+
+    @Test
     void deveVincularCadaParcelaDoCartaoAFaturaCorrespondente() {
         configurarUsuario();
         when(transacaoRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -114,16 +133,19 @@ class TransacaoServiceTest {
     }
 
     @Test
-    void deveRejeitarDestinoAusenteOuDuplicado() {
+    void deveRejeitarOrigemAusenteOuCombinacaoIncompativel() {
         assertThatThrownBy(() -> transacaoService.criar(usuarioId,
                 request(null, null, "10.00", 1, LocalDate.of(2026, 1, 1))))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("exatamente um destino");
+                .hasMessageContaining("Origem e destino");
 
         assertThatThrownBy(() -> transacaoService.criar(usuarioId,
-                request(UUID.randomUUID(), UUID.randomUUID(), "10.00", 1, LocalDate.of(2026, 1, 1))))
+                new TransacaoRequest(TipoTransacao.DESPESA, "Compra", new BigDecimal("10.00"),
+                        LocalDate.of(2026, 1, 1),
+                        new TransacaoRequest.Origem(TransacaoRequest.Origem.Tipo.CARTAO, UUID.randomUUID()),
+                        new TransacaoRequest.Destino(UUID.randomUUID()), null, null, false)))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("exatamente um destino");
+                .hasMessageContaining("Origem e destino");
         verifyNoInteractions(usuarioRepository, transacaoRepository);
     }
 
@@ -156,8 +178,9 @@ class TransacaoServiceTest {
         when(categoriaRepository.findByIdAndUsuario_IdAndAtivaTrue(categoriaId, usuarioId))
                 .thenReturn(Optional.of(Categoria.builder().tipo(TipoCategoria.RECEITA).build()));
         TransacaoRequest request = new TransacaoRequest(
-                contaId, null, categoriaId, TipoTransacao.DESPESA, "Compra", new BigDecimal("10.00"),
-                LocalDate.of(2026, 1, 1), (short) 1, false);
+                TipoTransacao.DESPESA, "Compra", new BigDecimal("10.00"), LocalDate.of(2026, 1, 1),
+                new TransacaoRequest.Origem(TransacaoRequest.Origem.Tipo.CONTA, contaId),
+                null, categoriaId, new TransacaoRequest.Parcelamento((short) 1), false);
 
         assertThatThrownBy(() -> transacaoService.criar(usuarioId, request))
                 .isInstanceOf(RegraDeNegocioException.class)
@@ -180,8 +203,11 @@ class TransacaoServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         TransacaoRequest request = new TransacaoRequest(
-                contaId, contaDestinoId, null, null, TipoTransacao.TRANSFERENCIA, "Transferência",
-                new BigDecimal("125.50"), LocalDate.of(2026, 1, 10), (short) 1, true);
+                TipoTransacao.TRANSFERENCIA, "Transferência", new BigDecimal("125.50"),
+                LocalDate.of(2026, 1, 10),
+                new TransacaoRequest.Origem(TransacaoRequest.Origem.Tipo.CONTA, contaId),
+                new TransacaoRequest.Destino(contaDestinoId), null,
+                new TransacaoRequest.Parcelamento((short) 1), true);
 
         var respostas = transacaoService.criar(usuarioId, request);
 
@@ -202,8 +228,11 @@ class TransacaoServiceTest {
         UUID contaDestinoId = contaId = UUID.randomUUID();
 
         TransacaoRequest request = new TransacaoRequest(
-                contaId, contaDestinoId, null, null, TipoTransacao.TRANSFERENCIA, "Transferência",
-                new BigDecimal("10.00"), LocalDate.of(2026, 1, 10), (short) 1, true);
+                TipoTransacao.TRANSFERENCIA, "Transferência", new BigDecimal("10.00"),
+                LocalDate.of(2026, 1, 10),
+                new TransacaoRequest.Origem(TransacaoRequest.Origem.Tipo.CONTA, contaId),
+                new TransacaoRequest.Destino(contaDestinoId), null,
+                new TransacaoRequest.Parcelamento((short) 1), true);
 
         assertThatThrownBy(() -> transacaoService.criar(usuarioId, request))
                 .isInstanceOf(RegraDeNegocioException.class)
@@ -211,16 +240,167 @@ class TransacaoServiceTest {
         verify(transacaoRepository, never()).save(any());
     }
 
+    @Test
+    void deveAlternarEfetivacaoDaTransacaoPrevista() {
+        usuarioId = UUID.randomUUID();
+        UUID transacaoId = UUID.randomUUID();
+        Transacao transacao = Transacao.builder()
+                .id(transacaoId)
+                .tipo(TipoTransacao.DESPESA)
+                .efetivada(false)
+                .build();
+        when(transacaoRepository.findByIdAndUsuario_Id(transacaoId, usuarioId))
+                .thenReturn(Optional.of(transacao));
+
+        var resposta = transacaoService.alternarEfetivada(usuarioId, transacaoId);
+
+        assertThat(resposta.efetivada()).isTrue();
+        verify(transacaoRepository).findByIdAndUsuario_Id(transacaoId, usuarioId);
+    }
+
+    @Test
+    void deveImpedirAlteracaoDeLancamentoEmFaturaPaga() {
+        usuarioId = UUID.randomUUID();
+        UUID transacaoId = UUID.randomUUID();
+        UUID faturaId = UUID.randomUUID();
+        Transacao transacao = Transacao.builder()
+                .id(transacaoId)
+                .tipo(TipoTransacao.DESPESA)
+                .efetivada(false)
+                .fatura(Fatura.builder().id(faturaId).build())
+                .build();
+        when(transacaoRepository.findByIdAndUsuario_Id(transacaoId, usuarioId))
+                .thenReturn(Optional.of(transacao));
+        doThrow(new ConflitoException("Estorne o pagamento"))
+                .when(faturaService).validarFaturaNaoPagaParaAlteracao(usuarioId, faturaId);
+
+        assertThatThrownBy(() -> transacaoService.alternarEfetivada(usuarioId, transacaoId))
+                .isInstanceOf(ConflitoException.class);
+        assertThat(transacao.getEfetivada()).isFalse();
+    }
+
+    @Test
+    void deveExcluirSomenteParcelaSelecionadaEAsFuturasNoEscopoFuturas() {
+        usuarioId = UUID.randomUUID();
+        UUID transacaoId = UUID.randomUUID();
+        UUID parcelamentoId = UUID.randomUUID();
+        Transacao parcelaDois = Transacao.builder()
+                .id(transacaoId)
+                .tipo(TipoTransacao.DESPESA)
+                .parcelamentoId(parcelamentoId)
+                .numeroParcela((short) 2)
+                .build();
+        Transacao parcelaTres = Transacao.builder()
+                .id(UUID.randomUUID())
+                .tipo(TipoTransacao.DESPESA)
+                .parcelamentoId(parcelamentoId)
+                .numeroParcela((short) 3)
+                .build();
+        when(transacaoRepository.findByIdAndUsuario_Id(transacaoId, usuarioId))
+                .thenReturn(Optional.of(parcelaDois));
+        when(transacaoRepository
+                .findByParcelamentoIdAndUsuario_IdAndNumeroParcelaGreaterThanEqualOrderByNumeroParcelaAsc(
+                        parcelamentoId, usuarioId, (short) 2))
+                .thenReturn(List.of(parcelaDois, parcelaTres));
+
+        transacaoService.excluir(usuarioId, transacaoId, EscopoExclusaoTransacao.FUTURAS);
+
+        verify(transacaoRepository).deleteAll(argThat(transacoes -> {
+            List<Transacao> selecionadas = new ArrayList<>();
+            transacoes.forEach(selecionadas::add);
+            return selecionadas.size() == 2
+                    && selecionadas.contains(parcelaDois)
+                    && selecionadas.contains(parcelaTres);
+        }));
+    }
+
+    @Test
+    void deveExcluirSomenteUmaParcelaNoEscopoUnica() {
+        usuarioId = UUID.randomUUID();
+        UUID transacaoId = UUID.randomUUID();
+        Transacao transacao = Transacao.builder()
+                .id(transacaoId)
+                .tipo(TipoTransacao.DESPESA)
+                .parcelamentoId(UUID.randomUUID())
+                .numeroParcela((short) 2)
+                .build();
+        when(transacaoRepository.findByIdAndUsuario_Id(transacaoId, usuarioId))
+                .thenReturn(Optional.of(transacao));
+
+        transacaoService.excluir(usuarioId, transacaoId, EscopoExclusaoTransacao.UNICA);
+
+        verify(transacaoRepository).deleteAll(List.of(transacao));
+        verify(transacaoRepository, never())
+                .findByParcelamentoIdAndUsuario_Id(transacao.getParcelamentoId(), usuarioId);
+    }
+
+    @Test
+    void deveExcluirTodasAsParcelasNoEscopoTodas() {
+        usuarioId = UUID.randomUUID();
+        UUID transacaoId = UUID.randomUUID();
+        UUID parcelamentoId = UUID.randomUUID();
+        Transacao primeiraParcela = Transacao.builder()
+                .id(transacaoId)
+                .tipo(TipoTransacao.DESPESA)
+                .parcelamentoId(parcelamentoId)
+                .numeroParcela((short) 1)
+                .build();
+        Transacao segundaParcela = Transacao.builder()
+                .id(UUID.randomUUID())
+                .tipo(TipoTransacao.DESPESA)
+                .parcelamentoId(parcelamentoId)
+                .numeroParcela((short) 2)
+                .build();
+        when(transacaoRepository.findByIdAndUsuario_Id(transacaoId, usuarioId))
+                .thenReturn(Optional.of(primeiraParcela));
+        when(transacaoRepository.findByParcelamentoIdAndUsuario_Id(parcelamentoId, usuarioId))
+                .thenReturn(List.of(primeiraParcela, segundaParcela));
+
+        transacaoService.excluir(usuarioId, transacaoId, EscopoExclusaoTransacao.TODAS);
+
+        verify(transacaoRepository).deleteAll(List.of(primeiraParcela, segundaParcela));
+    }
+
+    @Test
+    void deveImpedirExclusaoDeParcelamentoSeUmaParcelaEstiverEmFaturaPaga() {
+        usuarioId = UUID.randomUUID();
+        UUID transacaoId = UUID.randomUUID();
+        UUID faturaId = UUID.randomUUID();
+        UUID parcelamentoId = UUID.randomUUID();
+        Transacao parcela = Transacao.builder()
+                .id(transacaoId)
+                .tipo(TipoTransacao.DESPESA)
+                .parcelamentoId(parcelamentoId)
+                .numeroParcela((short) 1)
+                .fatura(Fatura.builder().id(faturaId).build())
+                .build();
+        when(transacaoRepository.findByIdAndUsuario_Id(transacaoId, usuarioId))
+                .thenReturn(Optional.of(parcela));
+        when(transacaoRepository.findByParcelamentoIdAndUsuario_Id(parcelamentoId, usuarioId))
+                .thenReturn(List.of(parcela));
+        doThrow(new ConflitoException("Estorne o pagamento"))
+                .when(faturaService).validarFaturaNaoPagaParaAlteracao(usuarioId, faturaId);
+
+        assertThatThrownBy(() -> transacaoService.excluir(usuarioId, transacaoId, EscopoExclusaoTransacao.TODAS))
+                .isInstanceOf(ConflitoException.class);
+        verify(transacaoRepository, never()).deleteAll(anyIterable());
+    }
+
     private TransacaoRequest request(UUID conta, UUID cartao, String valor, int parcelas, LocalDate data) {
+        TransacaoRequest.Origem origem = conta == null && cartao == null
+                ? null
+                : cartao == null
+                        ? new TransacaoRequest.Origem(TransacaoRequest.Origem.Tipo.CONTA, conta)
+                        : new TransacaoRequest.Origem(TransacaoRequest.Origem.Tipo.CARTAO, cartao);
         return new TransacaoRequest(
-                conta,
-                cartao,
-                null,
                 TipoTransacao.DESPESA,
                 "  Compra  ",
                 new BigDecimal(valor),
                 data,
-                (short) parcelas,
+                origem,
+                null,
+                null,
+                new TransacaoRequest.Parcelamento((short) parcelas),
                 false
         );
     }
