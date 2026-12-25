@@ -1,17 +1,22 @@
 package br.com.api.service;
 
 import br.com.api.domain.entities.CartoesCredito;
+import br.com.api.domain.entities.Conta;
 import br.com.api.domain.entities.Fatura;
 import br.com.api.domain.entities.Transacao;
 import br.com.api.domain.enums.StatusFatura;
+import br.com.api.domain.enums.TipoTransacao;
 import br.com.api.dto.cartao.FaturaResponse;
+import br.com.api.exception.ConflitoException;
 import br.com.api.exception.RecursoNaoEncontradoException;
 import br.com.api.exception.RegraDeNegocioException;
+import br.com.api.repository.ContaRepository;
 import br.com.api.repository.FaturaRepository;
 import br.com.api.repository.TransacaoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -22,10 +27,16 @@ public class FaturaService {
 
     private final FaturaRepository faturaRepository;
     private final TransacaoRepository transacaoRepository;
+    private final ContaRepository contaRepository;
 
-    public FaturaService(FaturaRepository faturaRepository, TransacaoRepository transacaoRepository) {
+    public FaturaService(
+            FaturaRepository faturaRepository,
+            TransacaoRepository transacaoRepository,
+            ContaRepository contaRepository
+    ) {
         this.faturaRepository = faturaRepository;
         this.transacaoRepository = transacaoRepository;
+        this.contaRepository = contaRepository;
     }
 
     @Transactional
@@ -57,6 +68,60 @@ public class FaturaService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Fatura não encontrada."));
         List<Transacao> transacoes = transacaoRepository.findByFatura_IdOrderByDataTransacaoAscIdAsc(fatura.getId());
         return FaturaResponse.from(fatura, transacoes);
+    }
+
+    @Transactional
+    public void pagar(UUID usuarioId, UUID faturaId, UUID contaId) {
+        Fatura fatura = buscarFaturaBloqueada(usuarioId, faturaId);
+        if (fatura.getStatus() == StatusFatura.PAGA
+                || transacaoRepository.findByFaturaPaga_Id(faturaId).isPresent()) {
+            throw new ConflitoException("Esta fatura já foi paga.");
+        }
+
+        Conta conta = contaRepository.findByIdAndUsuario_IdAndAtivaTrue(contaId, usuarioId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Conta não encontrada."));
+        List<Transacao> itens = transacaoRepository.findByFatura_IdOrderByDataTransacaoAscIdAsc(faturaId);
+        BigDecimal total = itens.stream()
+                .map(Transacao::getValor)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (total.signum() <= 0) {
+            throw new RegraDeNegocioException("Não é possível pagar uma fatura sem lançamentos.");
+        }
+
+        LocalDate hoje = LocalDate.now();
+        Transacao pagamento = Transacao.builder()
+                .usuario(fatura.getCartao().getUsuario())
+                .conta(conta)
+                .faturaPaga(fatura)
+                .tipo(TipoTransacao.PAGAMENTO_FATURA)
+                .descricao(String.format("Pagamento da fatura %02d/%d",
+                        fatura.getMesReferencia(), fatura.getAnoReferencia()))
+                .valor(total)
+                .dataTransacao(hoje)
+                .dataEfetivacao(hoje)
+                .efetivada(true)
+                .build();
+
+        transacaoRepository.save(pagamento);
+        fatura.setStatus(StatusFatura.PAGA);
+    }
+
+    @Transactional
+    public void estornarPagamento(UUID usuarioId, UUID faturaId) {
+        Fatura fatura = buscarFaturaBloqueada(usuarioId, faturaId);
+        if (fatura.getStatus() != StatusFatura.PAGA) {
+            throw new ConflitoException("Esta fatura não possui pagamento para estornar.");
+        }
+
+        Transacao pagamento = transacaoRepository.findByFaturaPaga_Id(faturaId)
+                .orElseThrow(() -> new ConflitoException("O pagamento desta fatura não foi encontrado."));
+        transacaoRepository.delete(pagamento);
+        fatura.setStatus(StatusFatura.ABERTA);
+    }
+
+    private Fatura buscarFaturaBloqueada(UUID usuarioId, UUID faturaId) {
+        return faturaRepository.findByIdAndCartao_Usuario_Id(faturaId, usuarioId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Fatura não encontrada."));
     }
 
     private Fatura criarFatura(CartoesCredito cartao, YearMonth competencia) {
