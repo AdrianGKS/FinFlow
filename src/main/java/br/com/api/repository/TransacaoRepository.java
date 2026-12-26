@@ -23,6 +23,23 @@ public interface TransacaoRepository extends JpaRepository<Transacao, UUID>, Jpa
     TransacaoResumoProjection somarReceitasEDespesasNoPeriodo(
             UUID usuarioId, LocalDate dataInicio, LocalDate dataFim);
 
+    @Query(value = """
+            SELECT c.id AS "categoriaId",
+                   COALESCE(c.nome, 'Sem categoria') AS "nome",
+                   c.icone AS "icone",
+                   c.cor AS "cor",
+                   SUM(t.valor) AS "valorTotal"
+            FROM transacoes t
+            LEFT JOIN categorias c ON c.id = t.categoria_id
+            WHERE t.usuario_id = :usuarioId
+              AND t.data_efetivacao BETWEEN :dataInicio AND :dataFim
+              AND t.tipo = 'DESPESA'
+            GROUP BY c.id, c.nome, c.icone, c.cor
+            ORDER BY SUM(t.valor) DESC, COALESCE(c.nome, 'Sem categoria')
+            """, nativeQuery = true)
+    List<GastoPorCategoriaProjection> somarDespesasPorCategoriaNoPeriodo(
+            UUID usuarioId, LocalDate dataInicio, LocalDate dataFim);
+
     List<Transacao> findByFatura_IdOrderByDataTransacaoAscIdAsc(UUID faturaId);
 
     Optional<Transacao> findByFaturaPaga_Id(UUID faturaId);
