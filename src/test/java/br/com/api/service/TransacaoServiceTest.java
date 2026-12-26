@@ -10,6 +10,7 @@ import br.com.api.domain.enums.EscopoExclusaoTransacao;
 import br.com.api.domain.enums.TipoCategoria;
 import br.com.api.domain.enums.TipoTransacao;
 import br.com.api.dto.transacao.TransacaoRequest;
+import br.com.api.dto.transacao.TransacaoResponse;
 import br.com.api.exception.ConflitoException;
 import br.com.api.exception.RegraDeNegocioException;
 import br.com.api.repository.CartoesCreditoRepository;
@@ -17,6 +18,11 @@ import br.com.api.repository.CategoriaRepository;
 import br.com.api.repository.ContaRepository;
 import br.com.api.repository.TransacaoRepository;
 import br.com.api.repository.UsuarioRepository;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -69,6 +75,43 @@ class TransacaoServiceTest {
         contaId = UUID.randomUUID();
         when(contaRepository.findByIdAndUsuario_IdAndAtivaTrue(contaId, usuarioId))
                 .thenReturn(Optional.of(Conta.builder().id(contaId).build()));
+    }
+
+    @Test
+    void deveListarTransacoesPaginadasComFiltrosEOrdenacaoRecebidos() {
+        UUID usuarioConsultaId = UUID.randomUUID();
+        LocalDate dataInicio = LocalDate.of(2026, 1, 1);
+        LocalDate dataFim = LocalDate.of(2026, 1, 31);
+        UUID contaConsultaId = UUID.randomUUID();
+        UUID cartaoConsultaId = UUID.randomUUID();
+        UUID categoriaConsultaId = UUID.randomUUID();
+        Pageable pageable = PageRequest.of(1, 10, Sort.by(Sort.Direction.ASC, "valor"));
+        Transacao transacao = Transacao.builder()
+                .id(UUID.randomUUID())
+                .tipo(TipoTransacao.DESPESA)
+                .descricao("Compra")
+                .valor(new BigDecimal("25.50"))
+                .dataTransacao(dataInicio)
+                .dataEfetivacao(dataInicio.plusDays(1))
+                .efetivada(false)
+                .build();
+        when(transacaoRepository.findAll(
+                org.mockito.ArgumentMatchers.<Specification<Transacao>>any(), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(transacao), pageable, 11));
+
+        var pagina = transacaoService.listar(usuarioConsultaId, dataInicio, dataFim,
+                contaConsultaId, cartaoConsultaId, categoriaConsultaId, TipoTransacao.DESPESA, false, pageable);
+
+        assertThat(pagina.getContent()).containsExactly(TransacaoResponse.from(transacao));
+        assertThat(pagina.getNumber()).isEqualTo(1);
+        assertThat(pagina.getSize()).isEqualTo(10);
+        assertThat(pagina.getTotalElements()).isEqualTo(11);
+        assertThat(pagina.getTotalPages()).isEqualTo(2);
+
+        verify(transacaoRepository).findAll(
+                org.mockito.ArgumentMatchers.<Specification<Transacao>>any(), eq(pageable));
+        verifyNoInteractions(contaRepository, cartoesCreditoRepository, categoriaRepository,
+                usuarioRepository, faturaService);
     }
 
     @Test
