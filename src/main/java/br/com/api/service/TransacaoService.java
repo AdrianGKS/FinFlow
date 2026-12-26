@@ -18,7 +18,10 @@ import br.com.api.repository.CartoesCreditoRepository;
 import br.com.api.repository.CategoriaRepository;
 import br.com.api.repository.ContaRepository;
 import br.com.api.repository.TransacaoRepository;
+import br.com.api.repository.TransacaoSpecifications;
 import br.com.api.repository.UsuarioRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +54,25 @@ public class TransacaoService {
         this.categoriaRepository = categoriaRepository;
         this.usuarioRepository = usuarioRepository;
         this.faturaService = faturaService;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TransacaoResponse> listar(
+            UUID usuarioId,
+            LocalDate dataInicio,
+            LocalDate dataFim,
+            UUID contaId,
+            UUID cartaoId,
+            UUID categoriaId,
+            TipoTransacao tipo,
+            Boolean efetivada,
+            Pageable pageable
+    ) {
+        return transacaoRepository.findAll(
+                        TransacaoSpecifications.comFiltros(
+                                usuarioId, dataInicio, dataFim, contaId, cartaoId, categoriaId, tipo, efetivada),
+                        pageable)
+                .map(TransacaoResponse::from);
     }
 
     @Transactional

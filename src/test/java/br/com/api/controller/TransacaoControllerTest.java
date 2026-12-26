@@ -11,6 +11,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -23,8 +27,11 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.argThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -48,6 +55,62 @@ class TransacaoControllerTest {
 
     @MockitoBean
     private TransacaoService transacaoService;
+
+    @Test
+    void deveConsultarTransacoesPaginadasComFiltrosEUsuarioDoToken() throws Exception {
+        UUID usuarioId = UUID.randomUUID();
+        UUID contaId = UUID.randomUUID();
+        UUID cartaoId = UUID.randomUUID();
+        UUID categoriaId = UUID.randomUUID();
+        TransacaoResponse transacao = new TransacaoResponse(UUID.randomUUID(), contaId, cartaoId, null,
+                categoriaId, TipoTransacao.DESPESA, "Compra", new BigDecimal("10.00"),
+                LocalDate.of(2026, 4, 10), LocalDate.of(2026, 4, 11), false, null, null, null);
+        when(transacaoService.listar(eq(usuarioId), eq(LocalDate.of(2026, 4, 1)),
+                eq(LocalDate.of(2026, 4, 30)), eq(contaId), eq(cartaoId), eq(categoriaId),
+                eq(TipoTransacao.DESPESA), eq(false), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(transacao)));
+
+        mockMvc.perform(get("/api/transacoes")
+                        .header("Authorization", bearer(usuarioId))
+                        .queryParam("dataInicio", "2026-04-01")
+                        .queryParam("dataFim", "2026-04-30")
+                        .queryParam("contaId", contaId.toString())
+                        .queryParam("cartaoId", cartaoId.toString())
+                        .queryParam("categoriaId", categoriaId.toString())
+                        .queryParam("tipo", "DESPESA")
+                        .queryParam("efetivada", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(transacao.id().toString()))
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        verify(transacaoService).listar(eq(usuarioId), eq(LocalDate.of(2026, 4, 1)),
+                eq(LocalDate.of(2026, 4, 30)), eq(contaId), eq(cartaoId), eq(categoriaId),
+                eq(TipoTransacao.DESPESA), eq(false),
+                argThat(pageable -> pageable.getPageNumber() == 0
+                        && pageable.getPageSize() == 20
+                        && pageable.getSort().equals(Sort.by(Sort.Direction.DESC, "dataEfetivacao"))));
+    }
+
+    @Test
+    void devePermitirListagemSemFiltrosComPaginacaoExplicita() throws Exception {
+        UUID usuarioId = UUID.randomUUID();
+        when(transacaoService.listar(eq(usuarioId), isNull(), isNull(), isNull(), isNull(), isNull(),
+                isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(Page.empty());
+
+        mockMvc.perform(get("/api/transacoes")
+                        .header("Authorization", bearer(usuarioId))
+                        .queryParam("page", "2")
+                        .queryParam("size", "5")
+                        .queryParam("sort", "valor,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty());
+
+        verify(transacaoService).listar(eq(usuarioId), isNull(), isNull(), isNull(), isNull(), isNull(),
+                isNull(), isNull(), argThat(pageable -> pageable.getPageNumber() == 2
+                        && pageable.getPageSize() == 5
+                        && pageable.getSort().equals(Sort.by(Sort.Direction.ASC, "valor"))));
+    }
 
     @Test
     void deveCriarTransacaoParceladaParaUsuarioAutenticado() throws Exception {

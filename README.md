@@ -46,6 +46,19 @@ Para uma despesa lançada no cartão e parcelada:
 - **Transferência:** exige `origem` do tipo `CONTA` e `destino.contaId`; não aceita categoria nem parcelamento acima de uma parcela.
 - `parcelamento` é opcional; quando omitido, a transação é criada à vista.
 
+## Consultar Transações
+
+O `GET /api/transacoes` retorna uma página do extrato do usuário autenticado. `page`, `size` e `sort` controlam a paginação e a ordenação; a direção é informada em `sort` (por exemplo, `sort=dataEfetivacao,desc`). Por padrão, usa página `0`, tamanho `20` e `dataEfetivacao` em ordem `DESC`. Todos os filtros são opcionais:
+
+| Parâmetro | Descrição |
+| --- | --- |
+| `dataInicio`, `dataFim` | Período inclusivo de efetivação (`yyyy-MM-dd`) |
+| `contaId`, `cartaoId`, `categoriaId` | Identificadores para filtrar a origem ou categoria |
+| `tipo` | `RECEITA`, `DESPESA`, `TRANSFERENCIA` ou `PAGAMENTO_FATURA` |
+| `efetivada` | `true` para efetivadas ou `false` para previstas |
+
+O usuário não pode ser informado como parâmetro: a consulta sempre limita os resultados ao identificador extraído do JWT autenticado.
+
 ---
 
 ## Stack Tecnológica
