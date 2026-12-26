@@ -1,6 +1,7 @@
 package br.com.api.controller;
 
 import br.com.api.dto.dashboard.ResumoDashboardResponse;
+import br.com.api.dto.dashboard.GastoPorCategoriaResponse;
 import br.com.api.exception.GlobalExceptionHandler;
 import br.com.api.security.JwtService;
 import br.com.api.security.SecurityConfig;
@@ -15,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.Mockito.verify;
@@ -68,6 +70,34 @@ class DashboardControllerTest {
                 .andExpect(jsonPath("$.previsaoFechamento").value(1300.0));
 
         verify(dashboardService).resumo(usuarioId, 3, 2026);
+    }
+
+    @Test
+    void deveRetornarGastosPorCategoriaDoCicloSolicitado() throws Exception {
+        UUID usuarioId = UUID.randomUUID();
+        when(dashboardService.gastosPorCategoria(usuarioId, 3, 2026)).thenReturn(List.of(
+                new GastoPorCategoriaResponse(
+                        UUID.randomUUID(), "Moradia", "house", "#112233",
+                        new BigDecimal("350.00"), new BigDecimal("70.00")),
+                new GastoPorCategoriaResponse(
+                        UUID.randomUUID(), "Transporte", "bus", "#445566",
+                        new BigDecimal("150.00"), new BigDecimal("30.00"))
+        ));
+
+        mockMvc.perform(get("/api/dashboard/gastos-por-categoria")
+                        .param("mes", "3")
+                        .param("ano", "2026")
+                        .header("Authorization", bearer(usuarioId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].nome").value("Moradia"))
+                .andExpect(jsonPath("$[0].icone").value("house"))
+                .andExpect(jsonPath("$[0].cor").value("#112233"))
+                .andExpect(jsonPath("$[0].valorTotal").value(350.0))
+                .andExpect(jsonPath("$[0].percentual").value(70.0))
+                .andExpect(jsonPath("$[1].nome").value("Transporte"))
+                .andExpect(jsonPath("$[1].percentual").value(30.0));
+
+        verify(dashboardService).gastosPorCategoria(usuarioId, 3, 2026);
     }
 
     private String bearer(UUID usuarioId) {

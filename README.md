@@ -65,6 +65,8 @@ O `GET /api/dashboard/resumo?mes=3&ano=2026` retorna as métricas do ciclo finan
 
 A resposta inclui as datas do ciclo, saldo atual total das contas ativas, receitas e despesas no período, valor agregado das faturas não pagas e a previsão de fechamento (`saldo atual + receitas do ciclo - despesas do ciclo`). Transferências e pagamentos de fatura não entram nos totais de receitas e despesas.
 
+O `GET /api/dashboard/gastos-por-categoria?mes=3&ano=2026` retorna as despesas agrupadas por categoria no mesmo ciclo financeiro. Cada item inclui `categoriaId`, `nome`, `icone`, `cor`, `valorTotal` e `percentual` sobre o total de despesas do ciclo, ordenados do maior gasto para o menor. Despesas sem categoria são agrupadas como `Sem categoria` e incluídas no cálculo dos percentuais.
+
 ---
 
 ## Stack Tecnológica

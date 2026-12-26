@@ -1,14 +1,17 @@
 package br.com.api;
 
 import br.com.api.domain.entities.CartoesCredito;
+import br.com.api.domain.entities.Categoria;
 import br.com.api.domain.entities.Conta;
 import br.com.api.domain.entities.Fatura;
 import br.com.api.domain.entities.Transacao;
 import br.com.api.domain.entities.Usuario;
 import br.com.api.domain.enums.StatusFatura;
+import br.com.api.domain.enums.TipoCategoria;
 import br.com.api.domain.enums.TipoConta;
 import br.com.api.domain.enums.TipoTransacao;
 import br.com.api.repository.CartoesCreditoRepository;
+import br.com.api.repository.CategoriaRepository;
 import br.com.api.repository.ContaRepository;
 import br.com.api.repository.FaturaRepository;
 import br.com.api.repository.TransacaoRepository;
@@ -34,6 +37,8 @@ class FinFlowApplicationTests {
     private ContaRepository contaRepository;
     @Autowired
     private CartoesCreditoRepository cartoesCreditoRepository;
+    @Autowired
+    private CategoriaRepository categoriaRepository;
     @Autowired
     private FaturaRepository faturaRepository;
     @Autowired
@@ -163,6 +168,58 @@ class FinFlowApplicationTests {
         assertThat(faturaRepository.somarFaturasEmAberto(usuario.getId())).isEqualByComparingTo("45.00");
     }
 
+    @Test
+    @Transactional
+    void deveAgruparDespesasPorCategoriaNoCicloEOrdenarPorValor() {
+        Usuario usuario = usuarioRepository.saveAndFlush(Usuario.builder()
+                .nome("Gráficos")
+                .email(UUID.randomUUID() + "@finflow.test")
+                .senhaHash("hash")
+                .diaInicioCiclo((short) 5)
+                .build());
+        Conta conta = contaRepository.saveAndFlush(Conta.builder()
+                .usuario(usuario)
+                .nome("Conta gráficos")
+                .tipo(TipoConta.CONTA_CORRENTE)
+                .saldoInicial(BigDecimal.ZERO)
+                .build());
+        Categoria moradia = categoriaRepository.saveAndFlush(Categoria.builder()
+                .usuario(usuario)
+                .nome("Moradia")
+                .tipo(TipoCategoria.DESPESA)
+                .icone("house")
+                .cor("#112233")
+                .build());
+        Categoria transporte = categoriaRepository.saveAndFlush(Categoria.builder()
+                .usuario(usuario)
+                .nome("Transporte")
+                .tipo(TipoCategoria.DESPESA)
+                .icone("bus")
+                .cor("#445566")
+                .build());
+
+        transacaoRepository.saveAllAndFlush(List.of(
+                transacao(usuario, conta,
+                        "70.00", LocalDate.of(2026, 4, 5), moradia),
+                transacao(usuario, conta,
+                        "30.00", LocalDate.of(2026, 5, 4), transporte),
+                transacao(usuario, conta,
+                        "20.00", LocalDate.of(2026, 4, 20), null),
+                transacao(usuario, conta,
+                        "900.00", LocalDate.of(2026, 5, 5), moradia)
+        ));
+
+        var gastos = transacaoRepository.somarDespesasPorCategoriaNoPeriodo(
+                usuario.getId(), LocalDate.of(2026, 4, 5), LocalDate.of(2026, 5, 4));
+
+        assertThat(gastos).extracting("nome").containsExactly("Moradia", "Transporte", "Sem categoria");
+        assertThat(gastos).extracting("valorTotal").containsExactly(
+                new BigDecimal("70.00"), new BigDecimal("30.00"), new BigDecimal("20.00"));
+        assertThat(gastos.getFirst().getIcone()).isEqualTo("house");
+        assertThat(gastos.getFirst().getCor()).isEqualTo("#112233");
+        assertThat(gastos.getLast().getCategoriaId()).isNull();
+    }
+
     private Transacao movimento(
             Usuario usuario,
             Conta conta,
@@ -211,6 +268,18 @@ class FinFlowApplicationTests {
                 .dataEfetivacao(data)
                 .efetivada(true)
                 .build();
+    }
+
+    private Transacao transacao(
+            Usuario usuario,
+            Conta conta,
+            String valor,
+            LocalDate data,
+            Categoria categoria
+    ) {
+        Transacao transacao = transacao(usuario, conta, null, null, null, TipoTransacao.DESPESA, valor, data);
+        transacao.setCategoria(categoria);
+        return transacao;
     }
 }
 
