@@ -59,6 +59,12 @@ O `GET /api/transacoes` retorna uma página do extrato do usuário autenticado. 
 
 O usuário não pode ser informado como parâmetro: a consulta sempre limita os resultados ao identificador extraído do JWT autenticado.
 
+## Resumo do Dashboard
+
+O `GET /api/dashboard/resumo?mes=3&ano=2026` retorna as métricas do ciclo financeiro solicitado para o usuário autenticado. A janela é inclusiva e começa no `dia_inicio_ciclo` configurado pelo usuário; quando esse dia não existe no mês, usa-se o último dia do mês. O ciclo termina no dia anterior ao início do ciclo seguinte.
+
+A resposta inclui as datas do ciclo, saldo atual total das contas ativas, receitas e despesas no período, valor agregado das faturas não pagas e a previsão de fechamento (`saldo atual + receitas do ciclo - despesas do ciclo`). Transferências e pagamentos de fatura não entram nos totais de receitas e despesas.
+
 ---
 
 ## Stack Tecnológica
