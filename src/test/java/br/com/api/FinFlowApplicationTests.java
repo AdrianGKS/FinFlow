@@ -97,6 +97,72 @@ class FinFlowApplicationTests {
                 .findFirst().orElseThrow().getSaldoAtual()).isEqualByComparingTo("280.00");
     }
 
+    @Test
+    @Transactional
+    void deveSomarApenasReceitasEDespesasDoPeriodoEIgnorarFaturasPagas() {
+        Usuario usuario = usuarioRepository.saveAndFlush(Usuario.builder()
+                .nome("Resumo")
+                .email(UUID.randomUUID() + "@finflow.test")
+                .senhaHash("hash")
+                .diaInicioCiclo((short) 5)
+                .build());
+        Conta contaOrigem = contaRepository.saveAndFlush(Conta.builder()
+                .usuario(usuario)
+                .nome("Conta origem")
+                .tipo(TipoConta.CONTA_CORRENTE)
+                .saldoInicial(BigDecimal.ZERO)
+                .build());
+        Conta contaDestino = contaRepository.saveAndFlush(Conta.builder()
+                .usuario(usuario)
+                .nome("Conta destino")
+                .tipo(TipoConta.CONTA_CORRENTE)
+                .saldoInicial(BigDecimal.ZERO)
+                .build());
+        CartoesCredito cartao = cartoesCreditoRepository.saveAndFlush(CartoesCredito.builder()
+                .usuario(usuario)
+                .nome("Cartão resumo")
+                .limite(new BigDecimal("5000.00"))
+                .diaFechamento((short) 10)
+                .diaVencimento((short) 20)
+                .build());
+        Fatura faturaAberta = faturaRepository.saveAndFlush(Fatura.builder()
+                .cartao(cartao)
+                .mesReferencia((short) 4)
+                .anoReferencia((short) 2026)
+                .dataFechamento(LocalDate.of(2026, 4, 10))
+                .dataVencimento(LocalDate.of(2026, 5, 20))
+                .status(StatusFatura.ABERTA)
+                .build());
+        Fatura faturaPaga = faturaRepository.saveAndFlush(Fatura.builder()
+                .cartao(cartao)
+                .mesReferencia((short) 5)
+                .anoReferencia((short) 2026)
+                .dataFechamento(LocalDate.of(2026, 5, 10))
+                .dataVencimento(LocalDate.of(2026, 6, 20))
+                .status(StatusFatura.PAGA)
+                .build());
+
+        transacaoRepository.saveAllAndFlush(List.of(
+                transacao(usuario, contaOrigem, null, null, null,
+                        TipoTransacao.RECEITA, "200.00", LocalDate.of(2026, 4, 5)),
+                transacao(usuario, null, null, faturaAberta, null,
+                        TipoTransacao.DESPESA, "45.00", LocalDate.of(2026, 5, 4)),
+                transacao(usuario, contaOrigem, contaDestino, null, null,
+                        TipoTransacao.TRANSFERENCIA, "60.00", LocalDate.of(2026, 4, 15)),
+                transacao(usuario, contaOrigem, null, null, faturaPaga,
+                        TipoTransacao.PAGAMENTO_FATURA, "45.00", LocalDate.of(2026, 4, 15)),
+                transacao(usuario, contaOrigem, null, null, null,
+                        TipoTransacao.RECEITA, "100.00", LocalDate.of(2026, 5, 5))
+        ));
+
+        var resumo = transacaoRepository.somarReceitasEDespesasNoPeriodo(
+                usuario.getId(), LocalDate.of(2026, 4, 5), LocalDate.of(2026, 5, 4));
+
+        assertThat(resumo.getReceitasCiclo()).isEqualByComparingTo("200.00");
+        assertThat(resumo.getDespesasCiclo()).isEqualByComparingTo("45.00");
+        assertThat(faturaRepository.somarFaturasEmAberto(usuario.getId())).isEqualByComparingTo("45.00");
+    }
+
     private Transacao movimento(
             Usuario usuario,
             Conta conta,
@@ -119,6 +185,31 @@ class FinFlowApplicationTests {
                 .dataTransacao(LocalDate.of(2026, 4, 15))
                 .dataEfetivacao(LocalDate.of(2026, 4, 15))
                 .efetivada(efetivada)
+                .build();
+    }
+
+    private Transacao transacao(
+            Usuario usuario,
+            Conta conta,
+            Conta contaDestino,
+            Fatura fatura,
+            Fatura faturaPaga,
+            TipoTransacao tipo,
+            String valor,
+            LocalDate data
+    ) {
+        return Transacao.builder()
+                .usuario(usuario)
+                .conta(conta)
+                .contaDestino(contaDestino)
+                .fatura(fatura)
+                .faturaPaga(faturaPaga)
+                .tipo(tipo)
+                .descricao(tipo.name())
+                .valor(new BigDecimal(valor))
+                .dataTransacao(data)
+                .dataEfetivacao(data)
+                .efetivada(true)
                 .build();
     }
 }
